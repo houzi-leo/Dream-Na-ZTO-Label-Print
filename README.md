@@ -41,7 +41,6 @@
 │   └── 打印校准表.json         字段坐标校准数据
 ├── verify/                    TSPL / 模板 / 布局门禁脚本
 ├── docs/                      功能说明、模板规格、构建指南、打印差异归因
-├── releases/                  安装包（单独存放，见下）
 └── screenshots/               UI 截图（无真实数据）
 ```
 
@@ -58,7 +57,7 @@ release 签名密钥不随仓库分发；如需发布包，自行生成 keystore
 
 ## 安装包
 
-编译好的安装包单独放在 [`releases/`](releases/) 目录。安装需开启系统的「未知来源应用」开关。这是自签名包，不依赖任何应用市场。
+编译好的安装包放在本仓库的 [Releases 页面](https://github.com/houzi-leo/Dream-Na-ZTO-Label-Print/releases)（当前版本 v1.2.1）。安装需开启系统的「未知来源应用」开关。这是自签名包，不依赖任何应用市场。
 
 ## 隐私与数据
 
