@@ -1,0 +1,42 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.mianprint.app'
+    compileSdk 34
+
+    // 发布签名由开发者自行配置：签名密钥不随仓库分发。
+    // 本地构建 release 时，可在 app/ 下放置自己的 release-signing.properties
+    // （字段：storeFile / storePassword / keyAlias / keyPassword）并在下方启用 signingConfig。
+
+    defaultConfig {
+        applicationId "com.mianprint.app"
+        minSdk 29
+        targetSdk 34
+        versionCode 4
+        versionName "1.2.1"
+
+        // 只保留 arm64-v8a，砍掉 opencv/onnxruntime 多余 ABI 的 .so，控制 apk 体积
+        ndk {
+            abiFilters 'arm64-v8a'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    // RapidOCR（PaddleOCR ONNX 移植版，中文更准，模型已内置）
+    implementation 'io.github.hzkitty:rapidocr4j-android:1.0.0'
+}
