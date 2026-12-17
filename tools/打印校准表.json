@@ -1,0 +1,104 @@
+{
+  "meta": {
+    "title": "面单 TSPL 打印校准表（单一事实源）",
+    "desc": "每个打印参数只在这里登记一次状态。lint_gate.py 读取本表：凡 status != verified 且被当前 TSPL 用到的项，一律拦截，禁止宣称「通过」。",
+    "status_meaning": {
+      "verified": "真机打纸坐实，可放心用",
+      "assumed": "假设值，未真机坐实，打印可能仍有差异",
+      "conflict": "多处代码/工具定义不一致，必须先对齐"
+    },
+    "updated": "2026-12-13"
+  },
+  "params": [
+    {
+      "key": "font_size_table",
+      "name": "字体点阵宽度表（font 1/2/3/4/5 宽）",
+      "authoritative": "0=8,1=12,2=16,3=16,4=24,5=48（TSC 手册）",
+      "current": "六处已对齐 TSC 手册值（1=12×20,2=16×24,3=16×24,4=24×32,5=48×64）；手册值尚未真机坐实",
+      "status": "assumed",
+      "used_by": "全部 TEXT 定位、居中计算、越界判定、实物预览",
+      "impact": "手册值若≠真机值，长文本仍会横向偏移",
+      "verify": "真机打字体测试条量实际字宽，与手册值比对后回填"
+    },
+    {
+      "key": "rotation90_direction",
+      "name": "BARCODE/TEXT rotation=90 旋转方向",
+      "authoritative": "未明示",
+      "current": "渲染器假设「顺时针向左下生长」",
+      "status": "assumed",
+      "used_by": "右侧竖排条码、竖排条码数字",
+      "impact": "若真机是逆时针，竖排条码与数字会反向（镜像方向）",
+      "verify": "真机打 rotation=90 与 rotation=270 两条，比对方向后坐实"
+    },
+    {
+      "key": "tss24_ascii_halfwidth",
+      "name": "TSS24.BF2 中 ASCII 半角字符宽度",
+      "authoritative": "无公开值",
+      "current": "假设 = 24/2 = 12dot",
+      "status": "assumed",
+      "used_by": "TSS24 字体里的数字/字母（如寄件码、电话混排）",
+      "impact": "半角宽差 1 dot，含数字的中文行横向偏移",
+      "verify": "真机打 TSS24 中文+数字混排，量数字实际宽"
+    },
+    {
+      "key": "text_y_anchor",
+      "name": "TEXT 的 y 坐标锚点语义",
+      "authoritative": "TOP 锚点（文字向下生长）",
+      "current": "TOP 锚点（2026-12-11 真机校准后）",
+      "status": "verified",
+      "used_by": "全部 TEXT 指令",
+      "impact": "若按基线会整体下移，已坐实为 TOP",
+      "verify": "已坐实"
+    },
+    {
+      "key": "barcode_char_width",
+      "name": "CODE128 条码每字符宽度估算",
+      "authoritative": "无公开值",
+      "current": "verify_layout 用 12dot/字符 估算",
+      "status": "assumed",
+      "used_by": "条码包围盒重叠检测、越界判定",
+      "impact": "估算偏小会漏报条码与其他元素的真实重叠",
+      "verify": "真机打 1 条码，量总宽 ÷ 字符数回填"
+    },
+    {
+      "key": "barcode_narrow_wide",
+      "name": "条码 narrow/wide 比例（3/6）",
+      "authoritative": "无公开值",
+      "current": "narrow=3 wide=6（自述「实测清晰值」）",
+      "status": "assumed",
+      "used_by": "主条码、竖排条码",
+      "impact": "比例不当导致条码扫描枪读不出",
+      "verify": "真机打印后用扫描枪/手机实测扫读，坐实最小可扫比例"
+    },
+    {
+      "key": "gap_label",
+      "name": "GAP 2mm 标签间距",
+      "authoritative": "76×130mm 标签",
+      "current": "GAP 2 mm,0 mm",
+      "status": "assumed",
+      "used_by": "连续出纸、多张定位",
+      "impact": "间距错导致第二张起内容偏移或走纸错位",
+      "verify": "真机连打 2 张，量第二张是否对齐"
+    },
+    {
+      "key": "printer_margin_offset",
+      "name": "打印机机械进纸偏移/边距",
+      "authoritative": "无公开值",
+      "current": "未量化（「文字整体下移」曾由锚点语义修正，但机械偏移未单独校准）",
+      "status": "assumed",
+      "used_by": "整张内容的绝对位置",
+      "impact": "整版内容整体偏移，预览与实物系统性偏差",
+      "verify": "真机打外框测试页，量四边距回填进 SIZE/OFFSET 补偿"
+    },
+    {
+      "key": "ocr_field_variability",
+      "name": "OCR 字段值长度变化（三段码/运单号/地址）",
+      "authoritative": "—",
+      "current": "lint 用固定 MOCK，未覆盖真实字段的边界长度",
+      "status": "assumed",
+      "used_by": "三段码居中、地址换行、运单号分组",
+      "impact": "真实字段更长/更短时，居中与换行偏移，MOCK 测不到",
+      "verify": "用 3 组极端长度字段（最短/最长/含字母三段码）跑 lint 与预览"
+    }
+  ]
+}
