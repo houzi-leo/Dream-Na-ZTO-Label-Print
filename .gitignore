@@ -1,0 +1,27 @@
+# 构建产物
+**/build/
+**/.gradle/
+**/local.properties
+**/.idea/
+**/*.iml
+
+# 签名密钥（永不入库）
+*.jks
+*.keystore
+*signing*.properties
+
+# 本地数据与隐私素材
+.phone_backup*/
+_ocr校准/
+其他快递截图/
+*.tar.gz
+
+# 临时调试文件
+_dbg*.html
+_ui_verify_tmp.html
+*.bak
+*.bak_*
+
+# 系统文件
+.DS_Store
+Thumbs.db
