@@ -1,0 +1,1558 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>面单工作台</title>
+<script src="JsBarcode.all.min.js"></script>
+<style>
+/* ============================================================
+   面单工作台 · D1B 一屏版 UI（2026-12-11）
+   业务 JS 与 TEMPLATES 未改；只重排 UI 层。
+   零外部依赖（除原有 JsBarcode）、零网络请求、零 backdrop-filter。
+   适配：viewport-fit=cover + env 安全区 + visualViewport 动态高度 +
+         minmax(min(100%,...),1fr)，无机型硬编码。
+   ============================================================ */
+:root{
+  --sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);
+  --sal:env(safe-area-inset-left,0px);--sar:env(safe-area-inset-right,0px);
+  --app-h:844px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  background:#fafafd;color:#1c1c1e;-webkit-font-smoothing:antialiased;
+}
+.wrap{width:100%;height:var(--app-h);margin:0;padding:0;overflow:hidden}
+.head{display:none}
+.app{width:100%;height:100%;display:flex;flex-direction:column;overflow:hidden;position:relative;padding:calc(6px + var(--sat)) 12px calc(10px + var(--sab))}
+.topbar{flex:0 0 46px;display:flex;align-items:center;gap:10px;padding:0 18px}
+.topbar b{font-size:15px;font-weight:700;letter-spacing:-.2px}
+.topbar .sp{flex:1}
+.scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:0 16px 92px;scrollbar-width:none}
+.scroll::-webkit-scrollbar{display:none}
+
+/* B 版视觉：大黑卡 / 大圆角 / 紫强调 */
+.hero{background:#1c1c1e;color:#fff;border-radius:26px;padding:17px;margin:2px 0 12px}
+.hero .k{font-size:11px;color:#a1a1a6;display:block;margin-bottom:5px}
+.hero input{width:100%;border:0;background:transparent;outline:none;color:#fff;font:700 27px/1.15 "SF Mono",Menlo,Consolas,monospace;letter-spacing:-.6px}
+.hero input::placeholder{color:rgba(255,255,255,.45)}
+.card{background:#fff;border-radius:22px;padding:15px 16px;margin-bottom:12px}
+.card-t{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.card-t b{font-size:13px;font-weight:700}
+.card-t .sp{flex:1}
+.chip{display:inline-flex;align-items:center;font-size:10px;font-weight:600;padding:4px 9px;border-radius:99px;background:rgba(123,97,255,.14);color:#7b61ff}
+.chip.ok{background:rgba(52,199,89,.16);color:#248a3d}
+.lb{font-size:10px;color:#6e6e73;display:block;margin-bottom:4px}
+textarea{width:100%;min-height:62px;border:0;background:#f5f5f7;border-radius:12px;padding:10px 12px;font:inherit;font-size:12px;line-height:1.5;color:#1c1c1e;outline:none;resize:vertical}
+.actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,86px),1fr));gap:7px;margin-top:9px}
+.pill{min-height:36px;border:0;border-radius:99px;background:#1c1c1e;color:#fff;font-size:12px;font-weight:600;cursor:pointer;padding:0 8px;transition:transform .12s ease,opacity .12s ease}
+.pill:active,.bar button:active{transform:scale(.97);opacity:.92}
+.pill.ghost-btn{background:#f0f0f4;color:#1c1c1e}
+.pill.purple{background:#7b61ff;color:#fff}
+.minirow{display:flex;align-items:center;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid rgba(60,60,67,.08)}
+.minirow span{font-size:11px;color:#6e6e73;flex:0 0 auto}
+.minirow select{flex:1;min-width:0;border:0;background:#f5f5f7;border-radius:99px;height:34px;padding:0 12px;font:inherit;font-size:12px;color:#1c1c1e;outline:none;appearance:none}
+.ocr-drop{border:1px dashed #c7c7cc;border-radius:12px;padding:10px;text-align:center;font-size:12px;color:#6e6e73;cursor:pointer;background:#f5f5f7;margin-bottom:8px}
+.ocr-drop img{max-width:100%;max-height:110px;border-radius:6px;margin-top:6px}
+.status,.ocr-status{font-size:11px;line-height:1.5;margin-top:9px;min-height:16px;color:#6e6e73}
+.status.ok,.ocr-status.ok{color:#248a3d}
+.status.err,.ocr-status.err{color:#c9352f}
+
+/* 12 字段两列网格；运单号在 Hero 里，仍保留 f-billcode */
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,146px),1fr));gap:9px}
+.f{min-width:0}
+.f .in{display:flex;align-items:center;gap:5px;background:#f5f5f7;border-radius:11px;height:36px;padding:0 9px;min-width:0}
+.f input{flex:1;min-width:0;border:0;background:transparent;outline:none;font:inherit;font-size:13px;color:#1c1c1e}
+.mask-btn{position:relative;flex:0 0 auto;border:0;background:#e9e9ef;color:#7b61ff;border-radius:99px;padding:0 8px;height:25px;font-size:10px;font-weight:600;cursor:pointer}
+.mask-btn::after{content:'';position:absolute;inset:-10px}
+.mask-btn.on{background:#7b61ff;color:#fff}
+
+/* 面单预览：沿用原始 DOM 与 class，等比缩放不溢出 */
+.sheet-preview{height:232px;overflow:hidden;display:flex;justify-content:center}
+.sheet{position:relative;width:76mm;height:130mm;background:#fff;overflow:hidden;
+  transform:scale(.44);transform-origin:top center;flex:0 0 auto;
+  font-family:"PingFang SC","Microsoft YaHei","SimHei",sans-serif;color:#000}
+.fl{position:absolute;left:1.5mm;top:1.5mm;bottom:1.5mm;width:.4mm;background:#000}
+.fr{position:absolute;right:1.5mm;top:1.5mm;bottom:1.5mm;width:.4mm;background:#000}
+.ft{position:absolute;left:1.5mm;right:1.5mm;top:1.5mm;height:.4mm;background:#000}
+.fb{position:absolute;left:1.5mm;right:1.5mm;bottom:1.5mm;height:.4mm;background:#000}
+.date{position:absolute;left:10mm;top:8.5mm;font-size:3mm;color:#000}
+.sortcode{position:absolute;left:0;top:15mm;width:100%;text-align:center;font-size:7.5mm;font-weight:800;font-family:"Courier New",monospace;letter-spacing:1px;white-space:nowrap}
+.barcode-area{position:absolute;left:0;top:23mm;width:100%;text-align:center}
+.barcode-area svg{display:inline-block}
+.barcode-num{position:absolute;left:0;top:36mm;width:100%;text-align:center;font-size:4.5mm;font-weight:800;font-family:"Courier New",monospace}
+.h{position:absolute;left:1.5mm;height:.35mm;background:#000}
+.h1{top:41.6mm;right:1.5mm}.h2{top:52mm;right:18mm}.h3{top:75.4mm;right:18mm}.h4{top:85.8mm;right:18mm}.h5{top:104mm;right:18mm}
+.v-icon{position:absolute;left:9.9mm;top:52mm;height:33.8mm;width:.35mm;background:#000}
+.v-bc{position:absolute;left:57.8mm;top:41.6mm;height:62.4mm;width:.35mm;background:#000}
+.route{position:absolute;left:5mm;top:43mm;font-size:6.5mm;font-weight:900}
+.icon-r{position:absolute;left:3.5mm;top:56mm;width:5.6mm;height:5.6mm;border-radius:50%;background:#000;color:#fff;text-align:center;line-height:5.6mm;font-size:3.4mm;font-weight:800}
+.receiver{position:absolute;left:13mm;top:54mm;right:20mm}
+.r-line1{display:flex;align-items:baseline}.r-name{font-size:4.5mm;font-weight:800}.r-phone{font-size:4mm;font-weight:700;margin-left:2mm}.r-addr{font-size:3mm;line-height:1.35;margin-top:1.2mm}
+.icon-s{position:absolute;left:3.5mm;top:78mm;width:5.6mm;height:4.6mm;border:.35mm solid #000;color:#000;text-align:center;line-height:3.9mm;font-size:3mm;font-weight:800}
+.sender{position:absolute;left:13mm;top:76.5mm;right:20mm}
+.s-line1{display:flex;align-items:baseline}.s-name{font-size:3.6mm;font-weight:700}.s-phone{font-size:3.6mm;font-weight:600;margin-left:2.5mm}.s-addr{font-size:3mm;line-height:1.3;margin-top:.5mm}
+.sendcode-box{position:absolute;left:4mm;top:88mm;width:16mm;height:14mm;border:.35mm solid #000;text-align:center;padding-top:1.2mm}
+.sendcode-label{font-size:2.4mm;color:#000}.sendcode-val{font-size:4mm;font-weight:800;margin-top:.4mm}
+.terms{position:absolute;left:20mm;top:88mm;right:18mm;font-size:2.4mm;line-height:1.5;color:#000}
+.sign{position:absolute;left:20mm;top:99mm;font-size:2.6mm;font-weight:700}.stamp{position:absolute;right:4mm;top:99mm;font-size:2.6mm;font-weight:700}
+.item-box{position:absolute;left:5mm;top:107mm;right:5mm;min-height:10mm;border:.35mm solid #000;padding:1.2mm 1.5mm}
+.item-label{font-size:2.4mm}.item-val{font-size:3.6mm;font-weight:700;margin-top:.5mm;word-break:break-all;line-height:1.3}
+.vb-wrap{position:absolute;left:66mm;top:44mm;transform-origin:left top;transform:rotate(90deg)}
+.vb-num{position:absolute;left:69mm;top:44mm;font-family:"Courier New",monospace;font-size:2.8mm;font-weight:700;white-space:nowrap;transform-origin:left top;transform:rotate(90deg)}
+
+/* 打印状态 + 底部固定双动作 */
+.printrow{display:flex;align-items:center;gap:9px}
+.printrow .tx{min-width:0;flex:1}
+.printrow .tx b{display:block;font-size:13px;font-weight:700}
+.printrow .tx span{font-size:10px;color:#6e6e73}
+.printrow .pill{min-width:64px}
+.bar{position:absolute;left:12px;right:12px;bottom:calc(10px + var(--sab));height:58px;border-radius:99px;background:#fff;border:1px solid rgba(60,60,67,.1);display:flex;gap:8px;padding:6px;z-index:40}
+.bar a,.bar button{border:0;border-radius:99px;font-size:14px;font-weight:600;cursor:pointer;text-decoration:none;display:flex;align-items:center;justify-content:center}
+.bar .ghost{flex:1;background:#f0f0f4;color:#1c1c1e}
+.bar .primary{flex:1.7;background:#7b61ff;color:#fff}
+
+/* 高级工具折叠区 */
+details.adv{background:#fff;border-radius:22px;margin-bottom:12px;padding:0 16px}
+details.adv summary{list-style:none;padding:15px 0;font-size:13px;font-weight:700;cursor:pointer}
+details.adv summary::-webkit-details-marker{display:none}
+details.adv summary::after{content:'＋';float:right;color:#6e6e73;font-weight:400}
+details.adv[open] summary::after{content:'－'}
+details.adv .body{padding-bottom:16px}
+.phys-title{font-size:12px;font-weight:700;color:#7b61ff;margin:12px 0 4px}
+.phys-sub{font-size:10px;color:#6e6e73;line-height:1.5;margin-bottom:8px}
+.phys-canvas{width:100%;height:auto;background:#fff;display:block;image-rendering:pixelated;border:1px solid rgba(0,0,0,.1)}
+.phys-dump{width:100%;max-height:120px;overflow:auto;background:#f5f5f7;color:#3a3a3c;font:10px/1.5 "SFMono-Regular",Menlo,Consolas,monospace;padding:9px;border-radius:10px;margin-top:8px;white-space:pre-wrap;word-break:break-all}
+.note{font-size:10px;color:#6e6e73;line-height:1.55}
+@media(max-width:520px){.app{padding-left:8px;padding-right:8px}.scroll{padding-left:8px;padding-right:8px}}
+
+/* GitHub Star 弹窗：与 APK 黑卡/紫强调/大圆角语言一致 */
+.star-overlay{position:absolute;inset:0;z-index:100;display:none;align-items:center;justify-content:center;padding:24px;background:rgba(28,28,30,.42)}
+.star-overlay.show{display:flex;animation:starFade .26s ease both}
+.star-dialog{width:100%;max-width:340px;background:#fff;border-radius:28px;padding:26px 22px 20px;text-align:center;box-shadow:0 24px 70px rgba(0,0,0,.24);animation:starPop .4s cubic-bezier(.2,.9,.25,1.08) both}
+.star-glyph{width:60px;height:60px;border-radius:18px;margin:0 auto 18px;background:#1c1c1e;display:flex;align-items:center;justify-content:center}
+.star-glyph svg{width:32px;height:32px;fill:#fff}
+.star-dialog h2{font-size:22px;font-weight:700;letter-spacing:-.5px;margin-bottom:10px}
+.star-dialog p{font-size:13px;line-height:1.62;color:#6e6e73;margin-bottom:16px;padding:0 6px}
+.star-dialog p b{color:#1c1c1e;font-weight:600}
+.star-row{display:flex;align-items:center;justify-content:center;gap:6px;margin-bottom:24px}
+.star-row svg{width:27px;height:27px;fill:#e5e5ea}
+.star-row svg.on{fill:#ffb300}
+.btn-star{width:100%;min-height:50px;border:0;border-radius:16px;background:#7b61ff;color:#fff;font-size:15px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px}
+.btn-star svg{width:18px;height:18px;fill:#fff}
+.btn-later{width:100%;min-height:44px;border:0;background:transparent;color:#6e6e73;font-size:14px;font-weight:500;cursor:pointer;margin-top:4px}
+@keyframes starFade{from{opacity:0}to{opacity:1}}
+@keyframes starPop{from{opacity:0;transform:scale(.86) translateY(14px)}to{opacity:1;transform:scale(1) translateY(0)}}
+/* 横屏：压缩竖间距，避免弹窗超出可视高度 */
+@media(orientation:landscape) and (max-height:520px){
+  .star-overlay{padding:10px}
+  .star-dialog{padding:16px 20px 12px;max-height:96vh;overflow-y:auto}
+  .star-glyph{width:44px;height:44px;border-radius:13px;margin-bottom:10px}
+  .star-glyph svg{width:24px;height:24px}
+  .star-dialog h2{font-size:19px;margin-bottom:7px}
+  .star-dialog p{font-size:12px;margin-bottom:10px}
+  .star-row{margin-bottom:14px}
+  .star-row svg{width:22px;height:22px}
+  .btn-star{min-height:44px}
+  .btn-later{min-height:38px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+    <div class="app">
+      <div class="topbar"><b>面单工作台</b><div class="sp"></div></div>
+      <div class="scroll" id="sc">
+
+        <!-- 运单号：业务字段 f-billcode 直接作为大字输入，不新增假数据 -->
+        <div class="hero">
+          <span class="k">运单号（12–16 位）</span>
+          <input id="f-billcode" type="text" placeholder="待解析" aria-label="运单号">
+        </div>
+
+        <!-- 面单预览：原 DOM 与 ID 全部保留，等比缩放 -->
+        <div class="card" id="sheetPreview">
+          <div class="card-t"><b>面单预览</b><span class="sp"></span><span class="chip ok">实时同步</span></div>
+          <div class="sheet-preview">
+            <div class="sheet">
+              <div class="fl"></div><div class="fr"></div><div class="ft"></div><div class="fb"></div>
+              <div class="date" id="sheet-date"></div>
+              <div class="sortcode" id="sheet-sortcode">—</div>
+              <div class="barcode-area" id="sheet-barcode-area"><svg id="sheet-barcode"></svg></div>
+              <div class="barcode-num" id="sheet-barcode-num"></div>
+              <div class="h h1"></div><div class="h h2"></div><div class="h h3"></div><div class="h h4"></div><div class="h h5"></div>
+              <div class="v-icon"></div><div class="v-bc"></div>
+              <div class="route" id="sheet-route">—</div>
+              <div class="icon-r">收</div>
+              <div class="receiver">
+                <div class="r-line1"><span class="r-name" id="sheet-rname">—</span><span class="r-phone" id="sheet-rphone">—</span></div>
+                <div class="r-addr" id="sheet-raddr">—</div>
+              </div>
+              <div class="icon-s">寄</div>
+              <div class="sender">
+                <div class="s-line1"><span class="s-name" id="sheet-sname">—</span><span class="s-phone" id="sheet-sphone">—</span></div>
+                <div class="s-addr" id="sheet-saddr">—</div>
+              </div>
+              <div class="sendcode-box"><div class="sendcode-label">寄件码</div><div class="sendcode-val" id="sheet-sendcode">—</div></div>
+              <div class="terms">本单适用中通快递服务协议条款，签收即视为外包装完好。</div>
+              <div class="sign">签收人/时间：________________</div>
+              <div class="stamp">已验视 已实名</div>
+              <div class="item-box"><div class="item-label">物品描述</div><div class="item-val" id="sheet-item">—</div></div>
+              <div class="vb-wrap"><svg id="sheet-vbarcode"></svg></div>
+              <div class="vb-num" id="sheet-vbill">—</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 订单信息：粘贴 / 剪贴板 / 重新解析 / OCR 三链路 / 模板 -->
+        <div class="card">
+          <div class="card-t"><b>订单信息</b><span class="sp"></span><span class="chip">识别</span></div>
+          <div class="ocr-drop" id="ocrDrop">点击上传订单页截图</div>
+          <input type="file" id="ocrFile" accept="image/*" style="display:none">
+          <textarea id="input" placeholder="粘贴格式：&#10;运单号&#10;寄: 姓名 电话 地址&#10;收: 姓名 电话 地址" aria-label="粘贴订单信息" spellcheck="false"></textarea>
+          <div class="actions">
+            <button class="pill ghost-btn" id="readClip" type="button">读取剪贴板</button>
+            <button class="pill ghost-btn" id="reparse" type="button">重新解析</button>
+          </div>
+          <div class="status" id="status"></div>
+          <div class="actions">
+            <button class="pill ghost-btn" id="ocrLocal" type="button">本地识别</button>
+            <button class="pill ghost-btn" id="ocrCloud" type="button">云端识别</button>
+            <button class="pill purple" id="deepseekParse" type="button">DeepSeek 解析</button>
+          </div>
+          <div class="ocr-status" id="ocrStatus"></div>
+          <div class="minirow">
+            <span>模板</span>
+            <select id="courierSel" aria-label="快递模板">
+              <option value="zhongtong">中通（真机验证 · 固定模板）</option>
+            </select>
+          </div>
+          <div class="note" id="courierNote" style="margin-top:6px"></div>
+        </div>
+
+        <!-- 核对字段：运单号在 Hero，余下 11 项在此，共 12 项 + 6 个隐藏按钮 -->
+        <div class="card">
+          <div class="card-t"><b>核对字段</b><span class="sp"></span><span class="chip">12 项</span></div>
+          <div class="grid">
+            <div class="f"><label class="lb">三段码</label><div class="in"><input id="f-sortcode" type="text" placeholder="如 101-G6 074"></div></div>
+            <div class="f"><label class="lb">目的地 / 集包地</label><div class="in"><input id="f-route" type="text" placeholder="如 广州转"></div></div>
+            <div class="f"><label class="lb">日期（默认今天）</label><div class="in"><input id="f-date" type="text" placeholder="如 2026/12/11"></div></div>
+            <div class="f"><label class="lb">寄件码</label><div class="in"><input id="f-sendcode" type="text" placeholder="4 位"></div></div>
+            <div class="f"><label class="lb">物品描述</label><div class="in"><input id="f-item" type="text" placeholder="如 数码产品"></div></div>
+            <div class="f"><label class="lb">收件人 · 姓名</label><div class="in"><input id="f-rname" type="text" placeholder="姓名"><button class="mask-btn" data-field="rname" data-type="name" type="button">隐藏</button></div></div>
+            <div class="f"><label class="lb">收件人 · 电话</label><div class="in"><input id="f-rphone" type="text" placeholder="电话"><button class="mask-btn" data-field="rphone" data-type="phone" type="button">隐藏</button></div></div>
+            <div class="f"><label class="lb">收件人 · 地址</label><div class="in"><input id="f-raddr" type="text" placeholder="地址"><button class="mask-btn" data-field="raddr" data-type="addr" type="button">隐藏</button></div></div>
+            <div class="f"><label class="lb">寄件人 · 姓名</label><div class="in"><input id="f-sname" type="text" placeholder="姓名"><button class="mask-btn" data-field="sname" data-type="name" type="button">隐藏</button></div></div>
+            <div class="f"><label class="lb">寄件人 · 电话</label><div class="in"><input id="f-sphone" type="text" placeholder="电话"><button class="mask-btn" data-field="sphone" data-type="phone" type="button">隐藏</button></div></div>
+            <div class="f"><label class="lb">寄件人 · 地址</label><div class="in"><input id="f-saddr" type="text" placeholder="地址"><button class="mask-btn" data-field="saddr" data-type="addr" type="button">隐藏</button></div></div>
+          </div>
+        </div>
+
+        <!-- 打印状态：常驻，不折叠 -->
+        <div class="card printrow">
+          <div class="tx"><b>打印</b><span class="status" id="btStatus">未连接打印机</span></div>
+          <button class="pill purple" id="btnConnect" type="button">连接打印机</button>
+        </div>
+
+        <!-- 高级工具：API 设置 / 原始文本 / 实物预览 / TSPL 复制 -->
+        <details class="adv">
+          <summary>高级工具 · API 设置 / 实物预览 / TSPL 指令</summary>
+          <div class="body">
+            <label class="lb">百度 OCR API Key</label>
+            <div class="in" style="background:#f5f5f7;border-radius:11px;height:34px;padding:0 10px;margin-bottom:8px"><input id="api-baidu-key" type="text" placeholder="本机保存" aria-label="百度 OCR API Key"></div>
+            <label class="lb">百度 OCR Secret Key</label>
+            <div class="in" style="background:#f5f5f7;border-radius:11px;height:34px;padding:0 10px;margin-bottom:8px"><input id="api-baidu-secret" type="text" placeholder="本机保存" aria-label="百度 OCR Secret Key"></div>
+            <label class="lb">DeepSeek API Key</label>
+            <div class="in" style="background:#f5f5f7;border-radius:11px;height:34px;padding:0 10px;margin-bottom:10px"><input id="api-deepseek" type="text" placeholder="本机保存" aria-label="DeepSeek API Key"></div>
+            <label class="lb">识别原始文本（可手动改后点「DeepSeek 解析」）</label>
+            <textarea id="rawText" placeholder="OCR 识别出的原始文本会显示在这里" aria-label="识别原始文本" spellcheck="false"></textarea>
+            <div class="phys-title">实物预览（TSPL 原样渲染 · 校准工具）</div>
+            <div class="phys-sub">把下发给打印机的 TSPL 指令逐条还原成图，忠实模拟打印机实际出纸。</div>
+            <canvas id="tsplCanvas" class="phys-canvas" width="608" height="1040"></canvas>
+            <pre class="phys-dump" id="tsplDump"></pre>
+            <button class="pill ghost-btn" id="btnCopyTspl" type="button" style="width:100%;margin-top:8px">复制 TSPL 指令</button>
+          </div>
+        </details>
+
+      </div>
+
+      <!-- 底部固定双动作：打印按钮沿用原 id，业务逻辑零改 -->
+      <div class="bar">
+        <a class="ghost" href="#sheetPreview">预览面单</a>
+        <button class="primary" id="btnPrint" type="button">打印面单</button>
+      </div>
+
+      <!-- GitHub Star 弹窗：首次启动弹出，用户可关闭 -->
+      <div class="star-overlay" id="starOverlay">
+        <div class="star-dialog" role="dialog" aria-modal="true" aria-labelledby="starTitle">
+          <div class="star-glyph"><svg viewBox="0 0 24 24"><path d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.3 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8L12 2z"/></svg></div>
+          <h2 id="starTitle">喜欢 Dream-Na 吗？</h2>
+          <p>如果它帮到你了，去 GitHub 点一颗 <b>Star</b>，<br>就是对 Dream-Na 最大的支持。</p>
+          <div class="star-row">
+            <svg class="on" viewBox="0 0 24 24"><path d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.3 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8L12 2z"/></svg>
+            <svg viewBox="0 0 24 24"><path d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.3 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8L12 2z"/></svg>
+            <svg viewBox="0 0 24 24"><path d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.3 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8L12 2z"/></svg>
+            <svg viewBox="0 0 24 24"><path d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.3 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8L12 2z"/></svg>
+            <svg viewBox="0 0 24 24"><path d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.3 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8L12 2z"/></svg>
+          </div>
+          <button class="btn-star" id="btnGoStar" type="button"><svg viewBox="0 0 24 24"><path d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.3 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8L12 2z"/></svg>去 GitHub 点 Star</button>
+          <button class="btn-later" id="btnStarLater" type="button">稍后再说</button>
+        </div>
+      </div>
+    </div>
+</div>
+
+<!-- 蓝牙设备选择抽屉：显式选择打印机，不自动猜、不硬编码品牌 -->
+<div class="bt-mask" id="btMask" hidden>
+  <div class="bt-sheet" role="dialog" aria-label="选择打印机">
+    <div class="bt-grab"></div>
+    <div class="bt-head">
+      <b>选择打印机</b>
+      <button class="bt-close" id="btSheetClose" type="button" aria-label="关闭">✕</button>
+    </div>
+    <div class="bt-sub" id="btSheetSub">选择一台打印机进行连接</div>
+    <div class="bt-toolbar">
+      <button class="pill ghost-btn" id="btnScan" type="button">扫描附近设备</button>
+      <button class="pill ghost-btn" id="btnBtSettings" type="button">系统蓝牙设置</button>
+    </div>
+    <div class="bt-list" id="btList"></div>
+    <div class="bt-foot">
+      <button class="pill" id="btnDisconnect" type="button">断开连接</button>
+    </div>
+  </div>
+</div>
+
+<canvas id="printCanvas" width="608" height="1040" style="display:none"></canvas>
+
+<script>
+/* UI-only 视口适配：键盘弹起时收缩可视高度，聚焦输入框滚到可视中间。不触碰业务逻辑。 */
+(function(){
+  function syncH(){
+    var h=(window.visualViewport&&window.visualViewport.height)?window.visualViewport.height:window.innerHeight;
+    document.documentElement.style.setProperty('--app-h',h+'px');
+  }
+  syncH();window.addEventListener('resize',syncH);
+  if(window.visualViewport)window.visualViewport.addEventListener('resize',syncH);
+  document.querySelectorAll('input,textarea').forEach(function(el){
+    el.addEventListener('focus',function(){setTimeout(function(){el.scrollIntoView({block:'center',behavior:'smooth'})},240)});
+  });
+})();
+</script>
+
+<script>
+  var billcode = "";
+  var maskState = { sname:false, sphone:false, saddr:false, rname:false, rphone:false, raddr:false };
+
+  function maskName(n){ if(!n) return n; return n[0] + '*'.repeat(Math.max(1, n.length-1)); }
+  function maskPhone(p){ if(!p || p.length<7) return p; return p.slice(0,3)+'****'+p.slice(-4); }
+  function maskAddr(a){
+    if(!a) return a;
+    var m = a.match(/^(.*?省|.*?自治区|北京市|上海市|天津市|重庆市)(.*?市)?(.*?[区县旗])/);
+    if(m) return m[0] + '***';
+    return a.slice(0,8) + '***';
+  }
+  function displayVal(field, raw, type){
+    if(maskState[field]){
+      if(type==='name') return maskName(raw);
+      if(type==='phone') return maskPhone(raw);
+      if(type==='addr') return maskAddr(raw);
+    }
+    return raw;
+  }
+
+  // 运单号 4 位分组（4-4-4-2）
+  function groupBill(b){
+    if(!b || !/^\d{12,16}$/.test(b)) return b || '';
+    if(b.length === 14) return b.slice(0,4)+' '+b.slice(4,8)+' '+b.slice(8,12)+' '+b.slice(12);
+    return b;
+  }
+
+  function parse(text) {
+    var lines = text.split('\n').map(function(l){return l.trim();}).filter(Boolean);
+    var result = { billcode: "", sender: null, receiver: null };
+    lines.forEach(function(line){
+      if (/^\d{12,16}$/.test(line)) { result.billcode = line; return; }
+      var m = line.match(/^(寄|收)\s*[:：]\s*(.*)$/);
+      if (!m) return;
+      var type = m[1], rest = m[2];
+      var pm = rest.match(/1[3-9]\d{9}/);
+      if (!pm) return;
+      var name = rest.slice(0, pm.index).replace(/[\s,，、]+$/,'').trim();
+      var addr = rest.slice(pm.index + pm[0].length).trim();
+      var obj = { name: name, phone: pm[0], addr: addr };
+      if (type === '寄') result.sender = obj; else result.receiver = obj;
+    });
+    return result;
+  }
+
+  function setVal(id, v) { document.getElementById(id).value = v; }
+  function getVal(id) { return document.getElementById(id).value.trim(); }
+
+  function todayStr(){
+    var d = new Date();
+    return d.getFullYear() + '/' + String(d.getMonth()+1).padStart(2,'0') + '/' + String(d.getDate()).padStart(2,'0');
+  }
+
+  // 地址字号自适应：超长地址自动缩小，避免溢出到下一分区
+  function fitAddr(id, type) {
+    var el = document.getElementById(id);
+    var text = el.textContent;
+    if (!text || text === '—') return;
+    var len = text.length;
+    var size;
+    if (type === 'receiver') {
+      size = len <= 14 ? 3.0 : len <= 28 ? 2.8 : len <= 42 ? 2.5 : 2.2;
+    } else {
+      size = len <= 12 ? 3.0 : len <= 17 ? 2.5 : len <= 23 ? 2.0 : 1.8;
+    }
+    el.style.fontSize = size + 'mm';
+  }
+
+  function fillFields() {
+    var r = parse(document.getElementById('input').value);
+    setVal('f-billcode', r.billcode);
+    setVal('f-sname', r.sender ? r.sender.name : '');
+    setVal('f-sphone', r.sender ? r.sender.phone : '');
+    setVal('f-saddr', r.sender ? r.sender.addr : '');
+    setVal('f-rname', r.receiver ? r.receiver.name : '');
+    setVal('f-rphone', r.receiver ? r.receiver.phone : '');
+    setVal('f-raddr', r.receiver ? r.receiver.addr : '');
+    renderSheet();
+    showStatus(r);
+  }
+
+  function showStatus(r) {
+    var st = document.getElementById('status');
+    var missing = [];
+    if (!r.billcode) missing.push('运单号');
+    if (!r.sender) missing.push('寄件人');
+    if (!r.receiver) missing.push('收件人');
+    if (missing.length) {
+      st.className = 'status err';
+      st.textContent = '⚠ 未识别：' + missing.join('、') + '。请检查格式（第1行运单号，第2行"寄:"，第3行"收:"）。';
+    } else {
+      st.className = 'status ok';
+      st.textContent = '✓ 解析成功：运单号 ' + r.billcode + '，寄件人 ' + r.sender.name + '，收件人 ' + r.receiver.name;
+    }
+  }
+
+  function renderSheet() {
+    billcode = getVal('f-billcode');
+    var grouped = groupBill(billcode);
+    document.getElementById('sheet-barcode-num').textContent = grouped || '';
+    document.getElementById('sheet-vbill').textContent = grouped || '—';
+    document.getElementById('sheet-date').textContent = getVal('f-date') || '';
+    document.getElementById('sheet-sortcode').textContent = getVal('f-sortcode') || '—';
+    document.getElementById('sheet-route').textContent = getVal('f-route') || '—';
+    document.getElementById('sheet-sendcode').textContent = getVal('f-sendcode') || '—';
+    document.getElementById('sheet-item').textContent = getVal('f-item') || '—';
+
+    document.getElementById('sheet-rname').textContent = displayVal('rname', getVal('f-rname'), 'name') || '—';
+    document.getElementById('sheet-rphone').textContent = displayVal('rphone', getVal('f-rphone'), 'phone') || '—';
+    document.getElementById('sheet-raddr').textContent = displayVal('raddr', getVal('f-raddr'), 'addr') || '—';
+    document.getElementById('sheet-sname').textContent = displayVal('sname', getVal('f-sname'), 'name') || '—';
+    document.getElementById('sheet-sphone').textContent = displayVal('sphone', getVal('f-sphone'), 'phone') || '—';
+    document.getElementById('sheet-saddr').textContent = displayVal('saddr', getVal('f-saddr'), 'addr') || '—';
+    fitAddr('sheet-raddr', 'receiver');
+    fitAddr('sheet-saddr', 'sender');
+
+    var bcArea = document.getElementById('sheet-barcode-area');
+    var vbSvg = document.getElementById('sheet-vbarcode');
+    if (billcode && /^\d{12,16}$/.test(billcode)) {
+      try {
+        // 关键修复：每次重建 <svg id="sheet-barcode">，避免此前被提示文字替换后丢失 id，
+        // 导致 JsBarcode 找不到目标而条形码不生成
+        bcArea.innerHTML = '<svg id="sheet-barcode"></svg>';
+        JsBarcode("#sheet-barcode", billcode, { format: "CODE128", width: 1, height: 44, displayValue: false, margin: 0 });
+        var svg = document.getElementById('sheet-barcode');
+        svg.setAttribute('width', '65mm');
+        svg.setAttribute('height', '11mm');
+        JsBarcode("#sheet-vbarcode", billcode, { format: "CODE128", width: 1, height: 44, displayValue: false, margin: 0 });
+        var vs = document.getElementById('sheet-vbarcode');
+        vs.setAttribute('width', '48mm');
+        vs.setAttribute('height', '8mm');
+      } catch (e) {
+        bcArea.innerHTML = '<div style="color:#999">条码生成失败</div>';
+      }
+    } else {
+      bcArea.innerHTML = '<div style="border:1px dashed #ccc;color:#999;font-size:3mm">运单号无效</div>';
+      if (vbSvg) vbSvg.innerHTML = '';
+    }
+
+    // 同步渲染到打印 canvas（打印与预览同源）
+    drawSheetToCanvas(document.getElementById('printCanvas'));
+    // 同步渲染实物预览（忠实模拟打印机）
+    updatePhysicalPreview();
+  }
+
+  // 绑定事件
+  function showCourierNote(){
+    var T = TEMPLATES[currentCourier];
+    var el = document.getElementById('courierNote');
+    if (!el || !T) return;
+    el.textContent = '来源：' + T.source + (T.calibrated ? ' · 已校准' : ' · ⚠ 坐标未真机校准，首打须核对');
+  }
+  document.getElementById('courierSel').addEventListener('change', function(){
+    currentCourier = this.value;
+    showCourierNote();
+  });
+  setTimeout(showCourierNote,0);
+
+  document.getElementById('reparse').addEventListener('click', fillFields);
+  document.querySelectorAll('.mask-btn').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      var f = btn.dataset.field;
+      maskState[f] = !maskState[f];
+      btn.classList.toggle('on', maskState[f]);
+      btn.textContent = maskState[f] ? '已隐藏' : '隐藏';
+      renderSheet();
+    });
+  });
+  document.getElementById('input').addEventListener('paste', function(){ setTimeout(fillFields, 0); });
+  ['f-billcode','f-date','f-sortcode','f-route','f-sendcode','f-item','f-sname','f-sphone','f-saddr','f-rname','f-rphone','f-raddr'].forEach(function(id){
+    document.getElementById(id).addEventListener('input', renderSheet);
+  });
+
+  document.getElementById('readClip').addEventListener('click', function(){
+    if (navigator.clipboard && navigator.clipboard.readText) {
+      navigator.clipboard.readText().then(function(t){
+        if (t) { document.getElementById('input').value = t; fillFields(); }
+      }).catch(function(){
+        alert('读取剪贴板失败（file:// 下可能受限），请直接 Ctrl+V 粘贴到框里。');
+      });
+    } else {
+      alert('当前环境不支持读剪贴板，请直接 Ctrl+V 粘贴。');
+    }
+  });
+
+  // ===== 截图 OCR 三链路 =====
+  var ocrImageData = null;
+  var ocrImgEl = null;
+
+  function setOcrStatus(cls, msg) {
+    var st = document.getElementById('ocrStatus');
+    st.className = 'ocr-status' + (cls ? ' ' + cls : '');
+    st.textContent = msg;
+  }
+
+  ['api-baidu-key','api-baidu-secret','api-deepseek'].forEach(function(id){
+    var saved = null;
+    try { saved = localStorage.getItem('md_' + id); } catch(e) {}
+    if (saved) document.getElementById(id).value = saved;
+    document.getElementById(id).addEventListener('input', function(){
+      try { localStorage.setItem('md_' + id, document.getElementById(id).value); } catch(e) {}
+    });
+  });
+
+  document.getElementById('ocrDrop').addEventListener('click', function(){
+    document.getElementById('ocrFile').click();
+  });
+  document.getElementById('ocrFile').addEventListener('change', function(e){
+    var f = e.target.files[0];
+    if (!f) return;
+    var reader = new FileReader();
+    reader.onload = function(ev){
+      ocrImageData = ev.target.result;
+      document.getElementById('ocrDrop').innerHTML = '<img src="' + ev.target.result + '"><div style="margin-top:6px">截图已载入</div>';
+      ocrImgEl = document.getElementById('ocrDrop').querySelector('img');
+    };
+    reader.readAsDataURL(f);
+  });
+
+  function norm(line){ return line.replace(/[\u3000\s]+/g,' ').trim(); }
+
+  function extractByRules(text) {
+    // 先清空 OCR 会填写的字段，避免旧值/硬编码残留
+    ['f-billcode','f-sortcode','f-route','f-sendcode','f-sname','f-sphone','f-saddr','f-rname','f-rphone','f-raddr'].forEach(function(id){ setVal(id, ''); });
+    var lines = text.split(/\n+/).map(norm).filter(Boolean);
+    var billcode = '', sort = '', route = '', sendcode = '';
+    var phones = [];
+    // 运单号候选：①「运单号/单号」标签后数字 ② 整行纯数字（排除电话）
+    var billCandidates = [];
+    lines.forEach(function(line){
+      var tm = line.match(/(?:运单号|物流单号|单号|订单编号)\s*[:：]?\s*(\d{12,16})/);
+      if (tm) billCandidates.push(tm[1]);
+      // 14 位数字（前后非数字）：兼容「73741667784609复制」，排除订单号/系统单号里的长数字串
+      var bm = line.match(/(?:^|\D)(\d{14})(?:\D|$)/);
+      if (bm && !/^1[3-9]\d{9}$/.test(bm[1])) billCandidates.push(bm[1]);
+      var ps = line.match(/1[3-9]\d{9}/g);
+      if (ps) ps.forEach(function(p){ if (phones.indexOf(p) < 0) phones.push(p); });
+      // 三段码：3位数字 + 横杠 + 字母数字混合分拣码（真实格式多变：110-F6F06F / 101-G6 074 / 420-E27-00-009）
+      // 旧正则 [A-Z0-9]{2,3}\s*\d{3} 要求第三段纯数字，遇到 "110-F6F06F" 这种含字母的第三段就漏了
+      var s = line.match(/\d{3}\s*[-—]\s*[A-Z0-9][A-Z0-9\s\-—]{2,11}/);
+      if (s && !sort) {
+        var sm = s[0].match(/^(\d{3})\s*[-—]\s*(.+)$/);
+        if (sm) {
+          var tail = sm[2].replace(/\s+/g, '');  // 去 OCR 噪声空格，紧凑化
+          if (/[A-Z]/.test(tail) && tail.length >= 4 && tail.length <= 12) sort = sm[1] + '-' + tail;
+        }
+      }
+      var rt = line.match(/[\u4e00-\u9fa5]{2,4}转[\u4e00-\u9fa5]{0,4}/);
+      if (rt && !route) route = rt[0].replace(/^集/,'').trim();
+      var sc = line.match(/寄件码[:：]?\s*(\d{4,6})/);
+      if (sc && !sendcode) sendcode = sc[1];
+    });
+    var c14 = billCandidates.filter(function(c){ return c.length === 14; });
+    billcode = c14.length ? c14[0] : (billCandidates[0] || '');
+    if (billcode) setVal('f-billcode', billcode);
+    if (sort) setVal('f-sortcode', sort);
+    if (route) setVal('f-route', route);
+    if (sendcode) setVal('f-sendcode', sendcode);
+
+    // 截图 OCR 场景：无「寄/收」标签，按手机号出现顺序定位（第一个=寄件人、第二个=收件人）
+    var sr = parseSenderReceiver(lines);
+    var sender = sr.sender, receiver = sr.receiver;
+    // 兜底：粘贴文本场景有「寄/收」标签，用 parseParty
+    if (!sender || !sender.phone) { var s2 = parseParty(text, '寄'); if (s2) sender = s2; }
+    if (!receiver || !receiver.phone) { var r2 = parseParty(text, '收'); if (r2) receiver = r2; }
+    if (sender) {
+      if (sender.phone) setVal('f-sphone', sender.phone);
+      if (sender.name) setVal('f-sname', sender.name);
+      if (sender.addr) setVal('f-saddr', sender.addr);
+    }
+    if (receiver) {
+      if (receiver.phone) setVal('f-rphone', receiver.phone);
+      if (receiver.name) setVal('f-rname', receiver.name);
+      if (receiver.addr) setVal('f-raddr', receiver.addr);
+    }
+    renderSheet();
+  }
+
+  // 按「寄/收」标签拆姓名/电话/地址（支持标签和内容同行或分行）
+  function parseParty(text, label) {
+    var lines = text.split(/\n+/).map(norm).filter(Boolean);
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i];
+      var hit = label === '寄'
+        ? (line.indexOf('寄件') >= 0 || /^寄\s*[:：]?/.test(line))
+        : (line.indexOf('收件') >= 0 || /^收\s*[:：]?/.test(line));
+      if (!hit) continue;
+      var phoneInLine = (line.match(/1[3-9]\d{9}/) || [''])[0];
+      var phone = phoneInLine;
+      var name = line
+        .replace(/寄件人|收件人|寄件|收件/g, '')
+        .replace(new RegExp('^' + label + '\\s*[:：]?'), '')
+        .replace(/1[3-9]\d{9}/, '')
+        .replace(/[^\u4e00-\u9fa5·]/g, '').trim();
+      // 本行没抓到，看下一行（姓名/电话常另起一行）
+      var next = lines[i + 1] || '';
+      if (!phone) phone = (next.match(/1[3-9]\d{9}/) || [''])[0];
+      if (!name) name = next.replace(/寄件人|收件人|寄件|收件/g, '').replace(/1[3-9]\d{9}/, '').replace(/[^\u4e00-\u9fa5·]/g, '').trim();
+      // 地址：往后 1-5 行，遇到下一「寄/收」标签或纯电话行即停
+      var addr = '';
+      var startJ = phoneInLine ? i + 1 : i + 2;
+      for (var j = startJ; j < lines.length && j < i + 6; j++) {
+        var nl = lines[j];
+        var other = label === '寄' ? (/^收/.test(nl) || nl.indexOf('收件') >= 0) : (/^寄/.test(nl) || nl.indexOf('寄件') >= 0);
+        if (other) break;
+        if (/1[3-9]\d{9}/.test(nl)) break;
+        if (/^\d{12,16}$/.test(nl)) break;
+        if (/\d{3}\s*[-—]\s*[A-Z0-9]/.test(nl)) break;
+        if (/^[\u4e00-\u9fa5]{2,4}转[\u4e00-\u9fa5]{0,4}$/.test(nl)) break;
+        if (/寄件码|签收|客服|代收|已验视|已实名|运单号|三段码|集包|集散|中转|品名|重量|数量|下单|店铺/.test(nl)) break;
+        addr += nl;
+      }
+      if (name || phone || addr) return { name: name, phone: phone, addr: addr };
+    }
+    return null;
+  }
+
+  // 截图 OCR 场景：无「寄/收」标签，按手机号出现顺序定位寄件人/收件人
+  function parseSenderReceiver(lines) {
+    var phoneIdx = [];
+    lines.forEach(function(line, i){
+      if (/1[3-9]\d{9}/.test(line) && !/订单号|系统单号|店铺|下单时间/.test(line)) {
+        phoneIdx.push(i);
+      }
+    });
+    var sender = phoneIdx.length >= 1 ? extractParty(lines, phoneIdx[0]) : null;
+    var receiver = phoneIdx.length >= 2 ? extractParty(lines, phoneIdx[1]) : null;
+    return { sender: sender, receiver: receiver };
+  }
+
+  function extractParty(lines, idx) {
+    var line = lines[idx];
+    var phone = (line.match(/1[3-9]\d{9}/) || [''])[0];
+    var name = line
+      .replace(/1[3-9]\d{9}/, '')
+      .replace(/\[[^\]]*\]/g, '')
+      .replace(/^[寄收]\s*/, '')
+      .replace(/[^\u4e00-\u9fa5·]/g, '').trim();
+    var addr = '';
+    for (var j = idx + 1; j < lines.length && j < idx + 6; j++) {
+      var nl = lines[j];
+      if (/^[寄收]\s*$/.test(nl)) continue;  // 跳过「寄/收」图标识别残留的单字行
+      if (/1[3-9]\d{9}/.test(nl)) break;
+      if (/品名|数量|重量|订单号|系统单号|店铺|备注|物流|下单时间|签收|客服/.test(nl)) break;
+      if (/^\d{12,16}$/.test(nl)) break;
+      addr += nl;
+    }
+    return { name: name, phone: phone, addr: addr };
+  }
+
+  function applyOcrResult(d) {
+    if (d.billcode) setVal('f-billcode', d.billcode);
+    if (d.sortcode) setVal('f-sortcode', d.sortcode);
+    if (d.route) setVal('f-route', d.route);
+    if (d.sname) setVal('f-sname', d.sname);
+    if (d.sphone) setVal('f-sphone', d.sphone);
+    if (d.saddr) setVal('f-saddr', d.saddr);
+    if (d.rname) setVal('f-rname', d.rname);
+    if (d.rphone) setVal('f-rphone', d.rphone);
+    if (d.raddr) setVal('f-raddr', d.raddr);
+    renderSheet();
+  }
+
+  var isApp = (typeof window.NativeBridge !== 'undefined' && window.NativeBridge);
+
+  function downscaleImage(dataUrl, maxW, cb) {
+    var img = new Image();
+    img.onload = function(){
+      if (!img.width || img.width <= maxW) { cb(dataUrl); return; }
+      var scale = maxW / img.width;
+      var c = document.createElement('canvas');
+      c.width = maxW; c.height = Math.round(img.height * scale);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      cb(c.toDataURL('image/jpeg', 0.85));
+    };
+    img.src = dataUrl;
+  }
+
+  window.__onOcrResult = function(text) {
+    if (typeof text !== 'string') return;
+    if (text.indexOf('__ERR__') === 0) {
+      setOcrStatus('err', '本地识别失败：' + text.slice(7));
+      return;
+    }
+    document.getElementById('rawText').value = text;
+    extractByRules(text);
+    setOcrStatus('ok', '本地识别完成，已填写字段。请核对姓名/地址/三段码，不对可手动改');
+  };
+
+  document.getElementById('ocrLocal').addEventListener('click', function(){
+    if (!ocrImageData) { setOcrStatus('err', '请先上传截图'); return; }
+    if (isApp) {
+      setOcrStatus('', '本地识别中…（RapidOCR 首次需加载模型，约几秒）');
+      downscaleImage(ocrImageData, 1600, function(small) {
+        window.NativeBridge.ocrImage(small.split(',')[1]);
+      });
+      return;
+    }
+    if (typeof Tesseract === 'undefined') { setOcrStatus('err', '本地引擎未加载（CDN 不可达），请改用云端识别'); return; }
+    setOcrStatus('', '本地识别中…（首次需联网下载约 4MB 中文语言包，识别率较低）');
+    Tesseract.recognize(ocrImgEl, 'chi_sim+eng', {
+      logger: function(m){
+        if (m.status === 'recognizing text') setOcrStatus('', '本地识别中 ' + Math.round(m.progress*100) + '%');
+      }
+    }).then(function(res){
+      document.getElementById('rawText').value = res.data.text;
+      extractByRules(res.data.text);
+      setOcrStatus('ok', '本地识别完成。三段码/中文偏弱，请核对原始文本，可点「DeepSeek 解析」精提字段');
+    }).catch(function(err){
+      setOcrStatus('err', '本地识别失败（语言包下载失败或 CDN 不可达），请改用云端识别。' + err.message);
+    });
+  });
+
+  document.getElementById('ocrCloud').addEventListener('click', function(){
+    if (!ocrImageData) { setOcrStatus('err', '请先上传截图'); return; }
+    var apiKey = getVal('api-baidu-key'), secret = getVal('api-baidu-secret');
+    if (!apiKey || !secret) { setOcrStatus('err', '请先在「API 设置」填百度 OCR 的 API Key 和 Secret Key'); return; }
+    setOcrStatus('', '云端识别中…');
+    fetch('https://aip.baidubce.com/oauth/2.0/token?grant_type=client_credentials&client_id=' + encodeURIComponent(apiKey) + '&client_secret=' + encodeURIComponent(secret), { method:'POST' })
+      .then(function(r){ return r.json(); })
+      .then(function(t){
+        if (!t.access_token) { setOcrStatus('err', '百度鉴权失败：' + (t.error_description || JSON.stringify(t))); return; }
+        var body = 'image=' + encodeURIComponent(ocrImageData.split(',')[1]);
+        return fetch('https://aip.baidubce.com/rest/2.0/ocr/v1/general_basic?access_token=' + t.access_token, {
+          method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body: body
+        }).then(function(r){ return r.json(); }).then(function(ocr){
+          if (ocr.error_code) { setOcrStatus('err', '百度识别失败：' + ocr.error_msg); return; }
+          var text = ocr.words_result.map(function(w){ return w.words; }).join('\n');
+          document.getElementById('rawText').value = text;
+          extractByRules(text);
+          setOcrStatus('ok', '云端识别完成（' + ocr.words_result.length + ' 段）。可点「DeepSeek 解析」精提字段');
+        });
+      }).catch(function(err){ setOcrStatus('err', '云端识别网络错误：' + err.message); });
+  });
+
+  document.getElementById('deepseekParse').addEventListener('click', function(){
+    var raw = getVal('rawText');
+    if (!raw) { setOcrStatus('err', '请先识别出原始文本（或手动把订单文本粘到「识别原始文本」框）'); return; }
+    var key = getVal('api-deepseek');
+    if (!key) { setOcrStatus('err', '请先在「API 设置」填 DeepSeek API Key'); return; }
+    setOcrStatus('', 'DeepSeek 解析中…');
+    var prompt = '你是快递面单信息提取助手。从下面的中通快递订单文本提取字段，只输出严格 JSON（不要任何解释文字）：\n' +
+      '{"billcode":"运单号12-16位数字","sortcode":"三段码如110- B9 883","route":"集包地/中转地如深圳转","sname":"寄件人姓名","sphone":"寄件人电话","saddr":"寄件人地址","rname":"收件人姓名","rphone":"收件人电话","raddr":"收件人地址"}\n' +
+      '找不到的字段填""。三段码格式通常为「数字- 字母数字 数字」。文本：\n' + raw;
+    fetch('https://api.deepseek.com/chat/completions', {
+      method:'POST',
+      headers:{'Content-Type':'application/json','Authorization':'Bearer ' + key},
+      body: JSON.stringify({ model:'deepseek-chat', messages:[{role:'user', content:prompt}], temperature:0, stream:false })
+    }).then(function(r){ return r.json(); }).then(function(res){
+      if (res.error) { setOcrStatus('err', 'DeepSeek 解析失败：' + res.error.message); return; }
+      var content = res.choices[0].message.content;
+      var m = content.match(/\{[\s\S]*\}/);
+      if (!m) { setOcrStatus('err', 'DeepSeek 返回非 JSON：' + content.slice(0,120)); return; }
+      try {
+        var d = JSON.parse(m[0]);
+        applyOcrResult(d);
+        setOcrStatus('ok', 'DeepSeek 解析完成已填字段，请核对三段码（' + (d.sortcode || '未识别') + '）');
+      } catch(e) { setOcrStatus('err', 'DeepSeek 返回 JSON 解析失败：' + content.slice(0,200)); }
+    }).catch(function(err){ setOcrStatus('err', 'DeepSeek 网络错误：' + err.message); });
+  });
+
+  // ===== 蓝牙打印（TSPL，SPP 打印机，显式选择设备） =====
+  function setBtStatus(cls, msg) {
+    var st = document.getElementById('btStatus');
+    st.className = 'status' + (cls ? ' ' + cls : '');
+    st.textContent = msg;
+  }
+  var BT_MAC = '';
+  try { BT_MAC = localStorage.getItem('md_bt_mac') || ''; } catch(e) {}
+  var btConnected = false;
+  var btCurrentName = '';
+  var btDevices = [];     // 已配对设备缓存
+  var btFound = {};       // 扫描发现设备（按地址去重）
+  var btScanning = false;
+
+  function typeIcon(t) {
+    if (t === 'printer') return '🖨';
+    if (t === 'audio') return '🎧';
+    if (t === 'phone') return '📱';
+    if (t === 'computer') return '💻';
+    if (t === 'wearable') return '⌚';
+    if (t === 'peripheral') return '⌨';
+    return '🔹';
+  }
+  function typeLabel(t) {
+    if (t === 'printer') return '打印机';
+    if (t === 'audio') return '音频设备';
+    if (t === 'phone') return '手机';
+    if (t === 'computer') return '电脑';
+    if (t === 'wearable') return '可穿戴';
+    if (t === 'peripheral') return '外设';
+    return '设备';
+  }
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; });
+  }
+  function setConnectBtn(connected) {
+    var btn = document.getElementById('btnConnect');
+    btn.className = connected ? 'pill ok-pill' : 'pill purple';
+    btn.textContent = connected ? '✓ 已连接' : '连接打印机';
+  }
+  function collectDevices() {
+    var map = {};
+    function add(d) {
+      if (!d || !d.address) return;
+      if (!map[d.address]) map[d.address] = d;
+      else if (d.name && !map[d.address].name) map[d.address].name = d.name;
+    }
+    btDevices.forEach(add);
+    for (var k in btFound) if (btFound.hasOwnProperty(k)) add(btFound[k]);
+    var arr = [];
+    for (var k2 in map) if (map.hasOwnProperty(k2)) arr.push(map[k2]);
+    arr.sort(function(a, b){
+      var la = (a.address === BT_MAC) ? 2 : (a.printable ? 1 : 0);
+      var lb = (b.address === BT_MAC) ? 2 : (b.printable ? 1 : 0);
+      if (la !== lb) return lb - la;
+      return (a.name || '').localeCompare(b.name || '');
+    });
+    return arr;
+  }
+  function renderBtList() {
+    var list = document.getElementById('btList');
+    var arr = collectDevices();
+    list.innerHTML = '';
+    if (!arr.length) {
+      list.innerHTML = '<div class="bt-empty">' +
+        '<div class="bt-empty-ico">🔍</div>' +
+        '<b>未发现打印机</b>' +
+        '<p>确认打印机已开机，点「扫描附近设备」，或到「系统蓝牙设置」先配对。</p>' +
+        '</div>';
+      return;
+    }
+    arr.forEach(function(d){
+      var el = document.createElement('button');
+      el.type = 'button';
+      el.className = 'bt-item' + (d.printable ? ' bt-print' : '') + (d.address === BT_MAC && btConnected ? ' bt-active' : '');
+      var sub = typeLabel(d.type);
+      if (d.address === BT_MAC) sub += ' · 上次使用';
+      if (d.bonded === false) sub += ' · 未配对';
+      el.innerHTML =
+        '<span class="bt-ico">' + typeIcon(d.type) + '</span>' +
+        '<span class="bt-meta"><b>' + escapeHtml(d.name || '未命名设备') + '</b><i>' + sub + '</i></span>' +
+        (d.address === BT_MAC && btConnected ? '<span class="bt-check">✓</span>' : '') +
+        '<span class="bt-go">›</span>';
+      el.addEventListener('click', function(){ connectTo(d.address, d.name); });
+      list.appendChild(el);
+    });
+  }
+  function openBtSheet() {
+    if (!isApp) { setBtStatus('err', '网页预览不支持打印，请在 APK 里连接'); return; }
+    refreshDevices();
+    renderBtList();
+    var m = document.getElementById('btMask');
+    m.hidden = false;
+    requestAnimationFrame(function(){ m.classList.add('on'); });
+  }
+  function closeBtSheet() {
+    var m = document.getElementById('btMask');
+    m.classList.remove('on');
+    setTimeout(function(){ m.hidden = true; }, 240);
+  }
+  function refreshDevices() {
+    try { btDevices = JSON.parse(window.NativeBridge.listBluetoothDevices()) || []; }
+    catch(e) { btDevices = []; }
+  }
+  function connectTo(mac, name) {
+    if (!mac) return;
+    btCurrentName = name || '';
+    BT_MAC = mac;
+    try { localStorage.setItem('md_bt_mac', mac); } catch(e) {}
+    setBtStatus('', '连接中…');
+    setConnectBtn(false);
+    closeBtSheet();
+    window.NativeBridge.connectBluetooth(mac);
+  }
+  function startScan() {
+    if (!isApp || btScanning) return;
+    btScanning = true;
+    btFound = {};
+    var btn = document.getElementById('btnScan');
+    btn.textContent = '扫描中…';
+    btn.disabled = true;
+    document.getElementById('btSheetSub').textContent = '正在扫描附近设备…';
+    window.NativeBridge.startDiscovery();
+  }
+
+  window.__onBtResult = function(type, msg) {
+    if (type === 'connect') {
+      if (msg === 'ok') {
+        btConnected = true;
+        setBtStatus('ok', '✓ 已连接 ' + (btCurrentName || '打印机'));
+        setConnectBtn(true);
+      } else {
+        btConnected = false;
+        setBtStatus('err', msg);
+        setConnectBtn(false);
+      }
+    } else if (type === 'print') {
+      if (msg === 'ok') setBtStatus('ok', '✓ 已发送打印指令');
+      else setBtStatus('err', '打印失败：' + msg);
+    } else if (type === 'disconnect') {
+      btConnected = false;
+      setBtStatus('', '已断开');
+      setConnectBtn(false);
+    }
+  };
+
+  window.__onBtState = function(state, msg) {
+    if (state === 'disconnected' && btConnected) {
+      btConnected = false;
+      setBtStatus('err', '连接已断开，请重新连接');
+      setConnectBtn(false);
+    }
+  };
+
+  window.__onBtDiscovery = function(json) {
+    try {
+      var o = JSON.parse(json);
+      if (o.done) {
+        btScanning = false;
+        var btn = document.getElementById('btnScan');
+        btn.textContent = '扫描附近设备';
+        btn.disabled = false;
+        document.getElementById('btSheetSub').textContent = '选择一台打印机进行连接';
+        if (o.error) setBtStatus('err', '扫描失败：' + o.error);
+        renderBtList();
+        return;
+      }
+      if (o.address) {
+        btFound[o.address] = o;
+        renderBtList();
+      }
+    } catch(e) {}
+  };
+
+  // ===== 单一渲染源：canvas 面单（打印与预览同源，203dpi，608×1040 点） =====
+  function mm(v){ return Math.round(v * 8); }
+
+  function renderBarcodeCanvas(bill){
+    try {
+      var t = document.createElement('canvas');
+      JsBarcode(t, bill, { format:'CODE128', width:2, height:120, displayValue:false, margin:0 });
+      return t;
+    } catch(e){ return null; }
+  }
+
+  function fitSize(text, type){
+    var len = text.length;
+    if (type === 'receiver') {
+      return len <= 14 ? mm(3.0) : len <= 28 ? mm(2.8) : len <= 42 ? mm(2.5) : mm(2.2);
+    }
+    return len <= 12 ? mm(3.0) : len <= 17 ? mm(2.5) : len <= 23 ? mm(2.0) : mm(1.8);
+  }
+
+  // 按宽度自动换行（模拟 DOM 里 right:20mm 的换行约束）
+  function wrapText(c, text, x, y, maxWidth, lineHeight){
+    var line = '', yy = y;
+    for (var i = 0; i < text.length; i++){
+      var test = line + text[i];
+      if (c.measureText(test).width > maxWidth && line){
+        c.fillText(line, x, yy);
+        line = text[i];
+        yy += lineHeight;
+      } else {
+        line = test;
+      }
+    }
+    if (line) c.fillText(line, x, yy);
+    return yy + lineHeight;
+  }
+
+  function drawSheetToCanvas(cv){
+    var W = 608, H = 1040;
+    cv.width = W; cv.height = H;
+    var c = cv.getContext('2d');
+    var FF = '"PingFang SC","Microsoft YaHei","SimHei",sans-serif';
+    c.fillStyle = '#fff'; c.fillRect(0,0,W,H);
+    c.fillStyle = '#000'; c.strokeStyle = '#000';
+
+    // 外框（1.5mm，线宽0.4mm）
+    var fw = mm(0.4);
+    c.fillRect(mm(1.5), mm(1.5), W - mm(3), fw);
+    c.fillRect(mm(1.5), H - mm(1.5) - fw, W - mm(3), fw);
+    c.fillRect(mm(1.5), mm(1.5), fw, H - mm(3));
+    c.fillRect(W - mm(1.5) - fw, mm(1.5), fw, H - mm(3));
+
+    // 网格横线（0.35mm）
+    var hw = Math.max(1, mm(0.35));
+    c.fillRect(mm(1.5), mm(41.6), W - mm(3), hw);        // h1 全宽
+    c.fillRect(mm(1.5), mm(52),   mm(58) - mm(1.5), hw); // h2
+    c.fillRect(mm(1.5), mm(75.4), mm(58) - mm(1.5), hw); // h3
+    c.fillRect(mm(1.5), mm(85.8), mm(58) - mm(1.5), hw); // h4
+    c.fillRect(mm(1.5), mm(104),  mm(58) - mm(1.5), hw); // h5
+
+    // 网格竖线
+    var vw = Math.max(1, mm(0.35));
+    c.fillRect(mm(9.9), mm(52),   vw, mm(33.8));
+    c.fillRect(mm(57.8), mm(41.6), vw, mm(62.4));
+
+    var bill = getVal('f-billcode');
+    var grouped = groupBill(bill);
+    var valid = bill && /^\d{12,16}$/.test(bill);
+
+    // 三段码（居中 7.5mm）
+    var sort = getVal('f-sortcode');
+    if (sort && sort !== '—') {
+      c.font = '800 ' + mm(7.5) + 'px "Courier New",monospace';
+      c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+      c.fillText(sort, W/2, mm(15) + mm(7.5)*0.82);
+    }
+
+    // 主条码（65mm 宽 11mm 高，居中，top 23mm）
+    if (valid) {
+      var bc = renderBarcodeCanvas(bill);
+      if (bc) c.drawImage(bc, Math.round((W - mm(65))/2), mm(23), mm(65), mm(11));
+    }
+
+    // 条码数字（4-4-4-2，居中 4.5mm，top 36mm）
+    if (grouped) {
+      c.font = '800 ' + mm(4.5) + 'px "Courier New",monospace';
+      c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+      c.fillText(grouped, W/2, mm(36) + mm(4.5)*0.82);
+    }
+
+    // 日期（左 3mm）
+    var date = getVal('f-date');
+    if (date) {
+      c.font = mm(3) + 'px ' + FF;
+      c.textAlign = 'left'; c.textBaseline = 'alphabetic';
+      c.fillText(date, mm(10), mm(8.5) + mm(3)*0.82);
+    }
+
+    // 目的地（左 6.5mm 粗）
+    var route = getVal('f-route');
+    if (route && route !== '—') {
+      c.font = '900 ' + mm(6.5) + 'px ' + FF;
+      c.textAlign = 'left'; c.textBaseline = 'alphabetic';
+      c.fillText(route, mm(5), mm(43) + mm(6.5)*0.82);
+    }
+
+    // 收件人
+    var rname = displayVal('rname', getVal('f-rname'), 'name') || '';
+    var rphone = displayVal('rphone', getVal('f-rphone'), 'phone') || '';
+    var raddr = displayVal('raddr', getVal('f-raddr'), 'addr') || '';
+    var icx = mm(3.5) + mm(5.6)/2, icy = mm(56) + mm(5.6)/2;
+    c.beginPath(); c.arc(icx, icy, mm(5.6)/2, 0, Math.PI*2); c.fill();
+    c.fillStyle = '#fff';
+    c.font = '800 ' + mm(3.4) + 'px ' + FF;
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('收', icx, icy + mm(0.3));
+    c.fillStyle = '#000';
+    c.textAlign = 'left'; c.textBaseline = 'alphabetic';
+    c.font = '800 ' + mm(4.5) + 'px ' + FF;
+    var rBase = mm(54) + mm(4.5)*0.82;
+    c.fillText(rname, mm(13), rBase);
+    var nw = rname ? c.measureText(rname).width : 0;
+    c.font = '700 ' + mm(4) + 'px ' + FF;
+    c.fillText(rphone, mm(13) + nw + mm(2), rBase);
+    if (raddr) {
+      var rsz = fitSize(raddr, 'receiver');
+      c.font = rsz + 'px ' + FF;
+      wrapText(c, raddr, mm(13), rBase + mm(1.2) + mm(3), mm(56) - mm(13), Math.round(rsz*1.35));
+    }
+
+    // 寄件人
+    var sname = displayVal('sname', getVal('f-sname'), 'name') || '';
+    var sphone = displayVal('sphone', getVal('f-sphone'), 'phone') || '';
+    var saddr = displayVal('saddr', getVal('f-saddr'), 'addr') || '';
+    c.lineWidth = Math.max(1, mm(0.35));
+    c.strokeRect(mm(3.5), mm(78), mm(5.6), mm(4.6));
+    c.font = '800 ' + mm(3) + 'px ' + FF;
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('寄', mm(3.5) + mm(5.6)/2, mm(78) + mm(4.6)/2 + mm(0.3));
+    c.textAlign = 'left'; c.textBaseline = 'alphabetic';
+    c.font = '700 ' + mm(3.6) + 'px ' + FF;
+    var sBase = mm(76.5) + mm(3.6)*0.82;
+    c.fillText(sname, mm(13), sBase);
+    var snw = sname ? c.measureText(sname).width : 0;
+    c.fillText(sphone, mm(13) + snw + mm(2.5), sBase);
+    if (saddr) {
+      var ssz = fitSize(saddr, 'sender');
+      c.font = ssz + 'px ' + FF;
+      wrapText(c, saddr, mm(13), sBase + mm(0.5) + mm(3), mm(56) - mm(13), Math.round(ssz*1.3));
+    }
+
+    // 寄件码框（16×14mm）
+    c.lineWidth = Math.max(1, mm(0.35));
+    c.strokeRect(mm(4), mm(88), mm(16), mm(14));
+    var sendcode = getVal('f-sendcode');
+    c.font = mm(2.4) + 'px ' + FF;
+    c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+    c.fillText('寄件码', mm(4) + mm(16)/2, mm(88) + mm(5));
+    c.font = '800 ' + mm(4) + 'px ' + FF;
+    c.fillText(sendcode || '', mm(4) + mm(16)/2, mm(88) + mm(5) + mm(6));
+
+    // 协议条款（宽度约束换行，右边界 58mm，避开右侧条码列）
+    c.font = mm(2.4) + 'px ' + FF;
+    c.textAlign = 'left'; c.textBaseline = 'alphabetic';
+    wrapText(c, '本单适用中通快递服务协议条款，签收即视为外包装完好。', mm(20), mm(88) + mm(3.2), mm(76) - mm(20) - mm(18), Math.round(mm(2.4)*1.5));
+
+    // 签收人 + 已验视
+    c.font = '700 ' + mm(2.6) + 'px ' + FF;
+    c.fillText('签收人/时间：________________', mm(20), mm(99) + mm(3.2));
+    c.textAlign = 'right';
+    c.fillText('已验视 已实名', W - mm(4), mm(99) + mm(3.2));
+
+    // 物品描述框（top 107mm）
+    c.lineWidth = Math.max(1, mm(0.35));
+    c.strokeRect(mm(5), mm(107), W - mm(10), mm(10));
+    c.textAlign = 'left';
+    c.font = mm(2.4) + 'px ' + FF;
+    c.fillText('物品描述', mm(6.5), mm(107) + mm(4));
+    var item = getVal('f-item');
+    if (item && item !== '—') {
+      c.font = '700 ' + mm(3.6) + 'px ' + FF;
+      c.fillText(item, mm(6.5), mm(107) + mm(4) + mm(5));
+    }
+
+    // 右侧竖排条码 + 竖排数字
+    if (valid) {
+      var vbc = renderBarcodeCanvas(bill);
+      if (vbc) {
+        c.save(); c.translate(mm(66), mm(44)); c.rotate(Math.PI/2); c.drawImage(vbc, 0, 0, mm(48), mm(8)); c.restore();
+      }
+      if (grouped) {
+        c.save(); c.translate(mm(69), mm(44)); c.rotate(Math.PI/2);
+        c.font = '700 ' + mm(2.8) + 'px "Courier New",monospace';
+        c.textAlign = 'left'; c.textBaseline = 'alphabetic';
+        c.fillText(grouped, 0, mm(2.8)*0.82);
+        c.restore();
+      }
+    }
+  }
+
+  function canvasToTspl(cv){
+    var c = cv.getContext('2d');
+    var W = cv.width, H = cv.height;
+    var img = c.getImageData(0,0,W,H);
+    var d = img.data;
+    var bytesPerRow = Math.ceil(W/8);
+    var L = [];
+    L.push('SIZE 76 mm,130 mm');
+    L.push('GAP 2 mm,0 mm');
+    L.push('CLS');
+    // 分条输出：把整张位图切成多条 BITMAP 指令。
+    // 原因：单条 158KB 指令会①超打印机单指令长度上限②蓝牙串口大突发丢字节，
+    // 两者都会让位图错乱成竖条纹。每条约 65 行（约 9.9KB hex），安全得多。
+    var STRIP = 65;
+    for (var ys = 0; ys < H; ys += STRIP){
+      var rows = Math.min(STRIP, H - ys);
+      var hex = [];
+      for (var y = ys; y < ys + rows; y++){
+        for (var x = 0; x < W; x += 8){
+          var byte = 0;
+          for (var b = 0; b < 8; b++){
+            var px = x + b; if (px >= W) break;
+            var idx = (y*W + px)*4;
+            var lum = 0.299*d[idx] + 0.587*d[idx+1] + 0.114*d[idx+2];
+            if (lum < 128) byte |= (0x80 >> b);
+          }
+          hex.push(('0'+byte.toString(16).toUpperCase()).slice(-2));
+        }
+      }
+      L.push('BITMAP 0,' + ys + ',' + bytesPerRow + ',' + rows + ',0,' + hex.join(''));
+    }
+    L.push('PRINT 1,1');
+    return L.join('\n');
+  }
+
+  // 按固定字符数换行（中文等宽场景够用）
+  function wrapChars(text, maxChars){
+    if (!text) return [''];
+    var out = [], cur = '';
+    for (var i = 0; i < text.length; i++){
+      if (cur.length >= maxChars){ out.push(cur); cur = ''; }
+      cur += text[i];
+    }
+    if (cur) out.push(cur);
+    return out;
+  }
+
+  // 转义 TSPL 内容里的双引号/反斜杠，避免破坏指令
+  function esc(s){ return String(s == null ? '' : s).replace(/"/g, '').replace(/\\/g, ''); }
+
+  // ===== 快递模板表 =====
+  // 中通：engine=native，走已真机验证的 buildNativeTspl，零回归。
+  // 仅保留中通；韵达/圆通模板未通过真机校准，已移除。
+  var FONT_W_JS = {'TSS24.BF2':24,'TSS16.BF2':16,'0':8,'1':12,'2':16,'3':16,'4':24,'5':48};
+  var TEMPLATES = {
+    zhongtong: {
+      name:'中通', engine:'native', size:[76,130], gap:2,
+      calibrated:true, source:'中通面单模板.md（2026-12-09 真机打纸验证）',
+      fields:['sortcode','billcode','route','date','rname','rphone','raddr','sname','sphone','saddr','sendcode','item']
+    },
+
+  };
+  var currentCourier = 'zhongtong';
+
+  // 表驱动 TSPL：按 TEMPLATES[code] 的字段/框线生成原生指令（无位图）
+  function buildTsplFromTable(code){
+    var T = TEMPLATES[code];
+    if (!T) return '';
+    var L = [];
+    L.push('SIZE ' + T.size[0] + ' mm,' + T.size[1] + ' mm');
+    L.push('GAP ' + T.gap + ' mm,0 mm');
+    L.push('CLS');
+    (T.boxes || []).forEach(function(b){ L.push('BOX ' + b.join(',')); });
+    (T.lines || []).forEach(function(l){ L.push('LINE ' + l.join(',')); });
+    (T.fields || []).forEach(function(f){
+      if (f.type === 'barcode') {
+        var raw = getVal(f.field);
+        if (!raw) return;
+        L.push('BARCODE ' + f.x + ',' + f.y + ',"128",' + f.h + ',0,' + (f.rot||0) + ',' + f.narrow + ',' + f.wide + ',"' + esc(raw) + '"');
+        return;
+      }
+      var v = f.type === 'static' ? f.text : getVal(f.field);
+      if (!v || v === '—') return;
+      if (f.wrap) {
+        var segs = wrapChars(v, f.wrap);
+        for (var i=0;i<segs.length;i++) {
+          L.push('TEXT ' + f.x + ',' + (f.y + i*(f.dy||26)) + ',"' + f.font + '",0,' + (f.xmul||1) + ',' + (f.ymul||1) + ',"' + esc(segs[i]) + '"');
+        }
+        return;
+      }
+      var x = f.x;
+      if (f.center) {
+        var fw = FONT_W_JS[f.font] || 24;
+        x = Math.max(12, Math.round((T.size[0]*8 - fw*(f.xmul||1)*v.length)/2));
+      }
+      L.push('TEXT ' + x + ',' + f.y + ',"' + f.font + '",0,' + (f.xmul||1) + ',' + (f.ymul||1) + ',"' + esc(v) + '"');
+    });
+    L.push('PRINT 1,1');
+    return L.join('\n');
+  }
+
+  // 统一调度入口：中通走原函数（零回归），其余走表驱动
+  function buildTsplForCourier(code){
+    var T = TEMPLATES[code || currentCourier];
+    if (!T) return buildNativeTspl();
+    return T.engine === 'native' ? buildNativeTspl() : buildTsplFromTable(code || currentCourier);
+  }
+
+  /**
+   * 原生 TSPL 指令打印（不再发位图）。
+   * 原理：告诉打印机「在哪个点(x,y)打印什么内容」，用 TEXT/BARCODE/LINE/BOX 逐元素画，
+   * 指令总量仅几 KB，远小于位图方案，也远低于 100KB 上限。
+   * 坐标单位：dot（1mm = 8 dot @203dpi）；中文用内置 TSS24.BF2(3mm)，ASCII/数字用 "0"~"4"，GBK 编码。
+   * 锚点约定（2026-12-11 真机校准）：TEXT 的 y 是文字【顶部】锚点，文字向下生长（得力 382W 实测）；
+   * 所以所有 TEXT 的 y 都用 top 值，与 canvas 预览（drawSheetToCanvas）的 top 坐标一致。
+   */
+  function buildNativeTspl(){
+    var bill = getVal('f-billcode');
+    var sort = getVal('f-sortcode');
+    var route = getVal('f-route');
+    var sendcode = getVal('f-sendcode');
+    var item = getVal('f-item');
+    var date = getVal('f-date');
+    var sname = displayVal('sname', getVal('f-sname'), 'name') || '';
+    var sphone = displayVal('sphone', getVal('f-sphone'), 'phone') || '';
+    var saddr = displayVal('saddr', getVal('f-saddr'), 'addr') || '';
+    var rname = displayVal('rname', getVal('f-rname'), 'name') || '';
+    var rphone = displayVal('rphone', getVal('f-rphone'), 'phone') || '';
+    var raddr = displayVal('raddr', getVal('f-raddr'), 'addr') || '';
+
+    // 字体只用 382W 真机实测通过的：中文 TSS24.BF2，ASCII/数字 "0"~"4"
+    var L = [];
+    L.push('SIZE 76 mm,130 mm');
+    L.push('GAP 2 mm,0 mm');
+    L.push('CLS');
+
+    // 外框 + 网格线（坐标对齐 canvas 预览：1mm=8dot）
+    L.push('BOX 12,12,596,1028,3');
+    L.push('LINE 12,333,596,333,3');
+    L.push('LINE 12,416,464,416,3');
+    L.push('LINE 12,603,464,603,3');
+    L.push('LINE 12,686,464,686,3');
+    L.push('LINE 12,832,464,832,3');
+    L.push('LINE 79,416,79,686,3');
+    L.push('LINE 462,333,462,832,3');
+
+    // 三段码（居中，font "4"=32×48dot，TOP 锚点 top=15mm=120）
+    if (sort && sort !== '—') {
+      var sw = esc(sort).length * 24;  // font "4" 实际 24×32 dot（TSC 手册），不是 32
+      var sx = Math.max(12, Math.round((608 - sw) / 2));
+      L.push('TEXT ' + sx + ',120,"4",0,1,1,"' + esc(sort) + '"');
+    }
+
+    // 主条码（CODE128，居中，narrow=3 wide=6 为实测清晰值）
+    var billValid = bill && /^\d{12,16}$/.test(bill);
+    if (billValid) {
+      L.push('BARCODE 136,184,"128",88,0,0,3,6,"' + esc(bill) + '"');
+    }
+
+    // 条码数字（4-4-4-2 分组，居中，font "3"=24×32dot，TOP 锚点 top=36mm=288）
+    var grouped = groupBill(bill);
+    if (grouped) {
+      var gw = esc(grouped).length * 16;  // font "3" 实际 16×24 dot（TSC 手册），不是 24
+      var gx = Math.round((608 - gw) / 2);
+      L.push('TEXT ' + gx + ',288,"3",0,1,1,"' + esc(grouped) + '"');
+    }
+
+    // 日期（左上，TOP 锚点 top=8.5mm=68）
+    if (date) L.push('TEXT 80,68,"2",0,1,1,"' + esc(date) + '"');
+
+    // 目的地（大字 TSS24 x2，TOP 锚点 top=43mm=344）
+    if (route && route !== '—') L.push('TEXT 40,344,"TSS24.BF2",0,2,2,"' + esc(route) + '"');
+
+    // 收件人（姓名中文 TSS24，电话 ASCII "2"，TOP 锚点：icon top=56mm=448，name top=54mm=432）
+    L.push('TEXT 40,448,"TSS24.BF2",0,1,1,"收"');
+    if (rname) {
+      L.push('TEXT 104,432,"TSS24.BF2",0,1,1,"' + esc(rname) + '"');
+      if (rphone) L.push('TEXT ' + (104 + esc(rname).length * 24 + 12) + ',432,"2",0,1,1,"' + esc(rphone) + '"');
+    } else if (rphone) {
+      L.push('TEXT 104,432,"2",0,1,1,"' + esc(rphone) + '"');
+    }
+    if (raddr) {
+      var rl = wrapChars(raddr, 14);
+      for (var ri = 0; ri < rl.length; ri++) L.push('TEXT 104,' + (460 + ri * 26) + ',"TSS24.BF2",0,1,1,"' + esc(rl[ri]) + '"');
+    }
+
+    // 寄件人（TOP 锚点：icon 居中于 BOX 28,624,73,661；name top=606、地址 top=630 行距24，2行地址底部留8dot防压线）
+    L.push('BOX 28,624,73,661,2');
+    L.push('TEXT 38,630,"TSS24.BF2",0,1,1,"寄"');
+    if (sname) {
+      L.push('TEXT 104,606,"TSS24.BF2",0,1,1,"' + esc(sname) + '"');
+      if (sphone) L.push('TEXT ' + (104 + esc(sname).length * 24 + 12) + ',606,"2",0,1,1,"' + esc(sphone) + '"');
+    } else if (sphone) {
+      L.push('TEXT 104,606,"2",0,1,1,"' + esc(sphone) + '"');
+    }
+    if (saddr) {
+      var sl = wrapChars(saddr, 14);
+      for (var si = 0; si < sl.length; si++) L.push('TEXT 104,' + (630 + si * 24) + ',"TSS24.BF2",0,1,1,"' + esc(sl[si]) + '"');
+    }
+
+    // 寄件码（TOP 锚点：label top=89.5mm=716，数字 font "3" top=95mm=760）
+    L.push('BOX 32,704,160,816,2');
+    L.push('TEXT 60,716,"TSS24.BF2",0,1,1,"寄件码"');
+    if (sendcode) L.push('TEXT 48,760,"3",0,1,1,"' + esc(sendcode) + '"');
+
+    // 协议条款（换行，12 字/行，TOP 锚点 top=88mm=704）
+    var terms = '本单适用中通快递服务协议条款，签收即视为外包装完好。';
+    var tl = wrapChars(terms, 12);
+    for (var ti = 0; ti < tl.length; ti++) L.push('TEXT 160,' + (704 + ti * 26) + ',"TSS24.BF2",0,1,1,"' + esc(tl[ti]) + '"');
+
+    // 签收人 + 已验视（TOP 锚点 top=99mm=792）
+    L.push('TEXT 160,792,"TSS24.BF2",0,1,1,"签收人/时间："');
+    L.push('TEXT 408,792,"TSS24.BF2",0,1,1,"已验视 已实名"');
+
+    // 物品描述（TOP 锚点：label top=108mm=864，item top=112.5mm=900）
+    L.push('BOX 40,856,568,936,2');
+    L.push('TEXT 52,864,"TSS24.BF2",0,1,1,"物品描述"');
+    if (item && item !== '—') L.push('TEXT 52,900,"TSS24.BF2",0,1,1,"' + esc(item) + '"');
+
+    // 右侧竖排条码（rotation=90 顺时针＝向左下生长；对齐 canvas 预览：锚点 x=528、厚度 8mm=64dot）
+    if (billValid) L.push('BARCODE 528,352,"128",64,0,90,3,6,"' + esc(bill) + '"');
+    if (grouped) L.push('TEXT 552,352,"2",90,1,1,"' + esc(grouped) + '"');
+
+    L.push('PRINT 1,1');
+    return L.join('\n');
+  }
+
+  // ===== 实物预览：忠实模拟打印机（TOP 锚点 + 点阵字体） =====
+  // 点阵字体（宽,高,dot）。TSS 中文字体里 ASCII/半角字符宽 = 高的一半。
+  var FONT_DOTS = { '1':[12,20],'2':[16,24],'3':[16,24],'4':[24,32],'5':[48,64],'TSS24.BF2':[24,24],'TSS16.BF2':[16,16] };
+
+  function cellWOf(font, ch, xmul){
+    var f = FONT_DOTS[font]; if (!f) return 0;
+    var w = f[0];
+    if (font.indexOf('TSS') === 0 && /[\x00-\x7F]/.test(ch)) w = f[1] / 2;  // TSS 里 ASCII 半角
+    return w * xmul;
+  }
+
+  function renderTsplToCanvas(tspl, cv){
+    var W = 608, H = 1040;
+    cv.width = W; cv.height = H;
+    var c = cv.getContext('2d');
+    c.fillStyle = '#fff'; c.fillRect(0,0,W,H);
+    c.fillStyle = '#000'; c.strokeStyle = '#000';
+    var bcs = [];
+    var ls = tspl.split('\n');
+    for (var i = 0; i < ls.length; i++){
+      var l = ls[i].trim();
+      if (!l) continue;
+      if (/^(SIZE|GAP|PRINT)/.test(l) || l === 'CLS') continue;
+      if (l.indexOf('BOX') === 0){
+        var bm = l.match(/^BOX\s+(-?\d+),(-?\d+),(-?\d+),(-?\d+),(-?\d+)/);
+        if (bm){ c.lineWidth = +bm[5]; c.strokeRect(+bm[1],+bm[2],+bm[3]-+bm[1],+bm[4]-+bm[2]); }
+      } else if (l.indexOf('LINE') === 0){
+        var lm = l.match(/^LINE\s+(-?\d+),(-?\d+),(-?\d+),(-?\d+),(-?\d+)/);
+        if (lm){ c.lineWidth = +lm[5]; c.beginPath(); c.moveTo(+lm[1],+lm[2]); c.lineTo(+lm[3],+lm[4]); c.stroke(); }
+      } else if (l.indexOf('TEXT') === 0){
+        drawTsplText(c, l);
+      } else if (l.indexOf('BARCODE') === 0){
+        bcs.push(l);
+      }
+    }
+    for (var j = 0; j < bcs.length; j++) drawTsplBarcode(c, bcs[j]);
+  }
+
+  function drawTsplText(c, l){
+    var m = l.match(/^TEXT\s+(-?\d+),(-?\d+),"([^"]+)",(-?\d+),(-?\d+),(-?\d+),"((?:[^"]|"")*)"/);
+    if (!m) return;
+    var x = +m[1], y = +m[2], font = m[3], rot = +m[4], xmul = +m[5], ymul = +m[6], txt = m[7];
+    var f = FONT_DOTS[font]; if (!f) return;
+    var cellH = f[1] * ymul;
+    c.save();
+    c.fillStyle = '#000';
+    if (rot === 0){
+      // 关键：TOP 锚点，文字从 y 向下长（textBaseline='top'），逐字按点阵宽定位
+      c.textBaseline = 'top'; c.textAlign = 'left';
+      var fs = Math.round(cellH * 0.9);
+      var cx = x;
+      for (var i = 0; i < txt.length; i++){
+        var ch = txt[i];
+        c.font = fs + 'px "PingFang SC","Microsoft YaHei","SimHei","Courier New",monospace';
+        c.fillText(ch, cx, y);
+        cx += cellWOf(font, ch, xmul);
+      }
+    } else {
+      c.translate(x, y);
+      c.rotate(rot * Math.PI / 180);
+      c.textBaseline = 'top'; c.textAlign = 'left';
+      var fs = Math.round(cellH * 0.9);
+      var cx = 0;
+      for (var i = 0; i < txt.length; i++){
+        c.font = fs + 'px "Courier New",monospace';
+        c.fillText(txt[i], cx, 0);
+        cx += cellWOf(font, txt[i], xmul);
+      }
+    }
+    c.restore();
+  }
+
+  function drawTsplBarcode(c, l){
+    var m = l.match(/^BARCODE\s+(-?\d+),(-?\d+),"128",(-?\d+),(-?\d+),(-?\d+),(-?\d+),(-?\d+),"(\d+)"/);
+    if (!m) return;
+    var x = +m[1], y = +m[2], h = +m[3], rot = +m[5], narrow = +m[6], data = m[8];
+    var t = document.createElement('canvas');
+    JsBarcode(t, data, { format:'CODE128', width:narrow, height:h, displayValue:false, margin:0 });
+    if (rot === 0){
+      c.drawImage(t, x, y, t.width, h);
+    } else {
+      c.save(); c.translate(x, y); c.rotate(rot * Math.PI / 180); c.drawImage(t, 0, 0, t.width, h); c.restore();
+    }
+  }
+
+  function updatePhysicalPreview(){
+    var tspl = buildTsplForCourier(currentCourier);
+    document.getElementById('tsplDump').textContent = tspl;
+    renderTsplToCanvas(tspl, document.getElementById('tsplCanvas'));
+  }
+
+  document.getElementById('btnCopyTspl').addEventListener('click', function(){
+    var t = document.getElementById('tsplDump').textContent;
+    if (!t) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(t).then(function(){ setBtStatus('ok','已复制 TSPL 指令'); });
+    } else {
+      setBtStatus('err','复制失败，请手动全选复制');
+    }
+  });
+
+  document.getElementById('btnConnect').addEventListener('click', openBtSheet);
+
+  document.getElementById('btnPrint').addEventListener('click', function(){
+    if (!isApp) { setBtStatus('err', '网页预览不支持打印，请在 APK 里打印'); return; }
+    if (!btConnected) { setBtStatus('err', '请先连接打印机'); return; }
+    var tspl = buildTsplForCourier(currentCourier);
+    setBtStatus('', '正在发送打印指令（' + Math.round(tspl.length/1024) + 'KB）…');
+    window.NativeBridge.printTspl(tspl);
+  });
+
+  document.getElementById('btnDisconnect').addEventListener('click', function(){
+    if (!isApp) return;
+    closeBtSheet();
+    window.NativeBridge.disconnectBluetooth();
+  });
+
+  document.getElementById('btnScan').addEventListener('click', startScan);
+
+  document.getElementById('btnBtSettings').addEventListener('click', function(){
+    if (isApp) window.NativeBridge.openBluetoothSettings();
+  });
+
+  document.getElementById('btSheetClose').addEventListener('click', closeBtSheet);
+
+  document.getElementById('btMask').addEventListener('click', function(e){
+    if (e.target === this) closeBtSheet();
+  });
+
+  // ===== GitHub Star 引导（首次启动弹一次）=====
+  var GITHUB_URL = 'https://github.com/houzi-leo/Dream-Na-ZTO-Label-Print';
+  var STAR_SEEN_KEY = 'zto_star_seen_v1';
+  function openStar(){ window.open(GITHUB_URL, '_blank'); }
+  function closeStar(){
+    var ov = document.getElementById('starOverlay');
+    if (ov) ov.classList.remove('show');
+    try { localStorage.setItem(STAR_SEEN_KEY, '1'); } catch(e) {}
+  }
+  document.getElementById('btnGoStar').addEventListener('click', function(){ openStar(); closeStar(); });
+  document.getElementById('btnStarLater').addEventListener('click', closeStar);
+  document.getElementById('starOverlay').addEventListener('click', function(e){ if (e.target === this) closeStar(); });
+  (function(){
+    var seen = false;
+    try { seen = localStorage.getItem(STAR_SEEN_KEY) === '1'; } catch(e) {}
+    if (!seen) setTimeout(function(){ document.getElementById('starOverlay').classList.add('show'); }, 900);
+  })();
+
+  // 初始化：设置默认日期 + 首次解析
+  if (!getVal('f-date')) setVal('f-date', todayStr());
+  fillFields();
+</script>
+</body>
+</html>
