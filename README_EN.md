@@ -41,7 +41,6 @@ An Android tool for handling shipping labels: paste order text to extract sender
 │   └── 打印校准表.json         Field coordinate calibration data
 ├── verify/                    TSPL / template / layout gate scripts
 ├── docs/                      Feature notes, template specs, build guide, print-diff analysis
-├── releases/                  Installable APKs (kept separate, see below)
 └── screenshots/               UI screenshots (no real data)
 ```
 
@@ -58,7 +57,7 @@ The release signing key is not distributed with the repo. To publish your own bu
 
 ## Installable APK
 
-Prebuilt packages are kept in [`releases/`](releases/). Installation requires enabling "Install unknown apps" in Android settings. This is a self-signed package and does not depend on any app store.
+Prebuilt packages are on the [Releases page](https://github.com/houzi-leo/Dream-Na-ZTO-Label-Print/releases) (current version v1.2.1). Installation requires enabling "Install unknown apps" in Android settings. This is a self-signed package and does not depend on any app store.
 
 ## Privacy and data
 
